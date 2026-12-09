@@ -49,7 +49,9 @@ import SubmitLeave from "@/components/px_items/leave/submit";
 import UploadLeaveFile from "@/components/px_items/leave/upload";
 
 // user
-import GetCaptchaImage from "@/components/px_items/user/captcha";
+import GetCaptchaImage, {
+  describeCaptchaError,
+} from "@/components/px_items/user/captcha";
 import LoginFunction from "@/components/px_items/user/login";
 import GetUserName from "@/components/px_items/user/name";
 import RenewTimeoutTimer from "@/components/px_items/user/renewTimeoutTimer";
@@ -857,14 +859,27 @@ export const appRouter = createTRPCRouter({
               "伺服器管理員缺少 API_URL 的環境變數設定，請詢問伺服器管理員。",
           };
         }
-        const apiUrl = rawUrl;
-        const url = new URL(apiUrl);
+        let url: URL;
+        try {
+          url = new URL(rawUrl.trim());
+        } catch {
+          console.error("[getCaptcha] invalid API_URL", { rawUrl });
+          return {
+            success: false,
+            image: "/_appassets/captcha_errors/cannotObtain.png",
+            error: describeCaptchaError(new TypeError("Invalid URL")),
+          };
+        }
         const cookieStore = await cookies();
+        // A corrupted session cookie should not block getting a fresh captcha.
         const browserCookies = await getBrowserCookieByName(
           cookieStore,
-          new URL(rawUrl),
+          url,
           ["ASP.NET_SessionId"],
-        );
+        ).catch((error) => {
+          console.warn("[getCaptcha] ignoring unreadable session cookie", error);
+          return [];
+        });
         const startTime = Date.now();
         const image = await GetCaptchaImage(browserCookies);
 
@@ -886,10 +901,21 @@ export const appRouter = createTRPCRouter({
                   : undefined,
             });
           }
-        } catch {}
+        } catch (error) {
+          console.warn("[getCaptcha] failed to persist upstream cookies", error);
+        }
+        if (!image.success) {
+          console.error("[getCaptcha] upstream failed", {
+            error: image.error,
+            remoteStatus: image.remoteStatus,
+            url: image.url,
+            bodyPreview: image.bodyPreview,
+          });
+        }
         return {
           success: image.success,
           image: image.image,
+          error: image.success ? undefined : image.error,
           duration: (Date.now() - startTime) / 1000,
         };
       }),

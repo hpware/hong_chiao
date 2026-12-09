@@ -84,6 +84,11 @@ export default function Client() {
     );
   }, [error]);
 
+  useEffect(() => {
+    if (!getCaptcha || getCaptcha.success) return;
+    toast.error(`無法取得驗證碼: ${getCaptcha.error || "未知錯誤"}`);
+  }, [getCaptcha]);
+
   if (updateSessionError === null && !updateSessionLoading) redirect("/");
   return (
     <>
@@ -256,6 +261,19 @@ export default function Client() {
                         );
                       }}
                     />
+                  ) : getCaptcha && !getCaptcha.success ? (
+                    <button
+                      type="button"
+                      className="flex items-center justify-center rounded border text-sm text-destructive"
+                      style={{ width: 150, height: 40 }}
+                      onClick={() => {
+                        queryClient.invalidateQueries(
+                          trpc.user.getCaptcha.queryFilter(),
+                        );
+                      }}
+                    >
+                      重新載入
+                    </button>
                   ) : (
                     <div
                       className="flex items-center justify-center rounded border text-sm text-muted-foreground"
