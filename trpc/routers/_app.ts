@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { cookies } from "next/headers";
 import { TRPCError } from "@trpc/server";
 import { baseProcedure, ipLimitedProcedure, createTRPCRouter } from "../init";
+import { getSemesterFromDate } from "@/lib/semester";
 // tRPC tools
 import {
   trpcGetBrowserCookies as getBrowserCookies,
@@ -358,15 +359,7 @@ export const appRouter = createTRPCRouter({
         });
 
         if (!pageLoad.IsOK) throwBadRequest("無法載入請假資料");
-        const list = pageLoad.LeaveStdS.map(
-          (data: { ALCode: string }) => data.ALCode,
-        );
-        if (!list || !Array.isArray(list) || list.length === 0) {
-          throwBadRequest("沒有找到符合條件的請假記錄");
-        }
-        if (!list.includes(opts.input.typeOfLeave)) {
-          throwBadRequest("你選的假別不存在");
-        }
+        if (createResponse === null) throwBadRequest("你選的假別不存在");
         if (createResponse.IsOK !== true) {
           throwUnauthorized(createResponse.Message || expiredSessionMessage);
         }
@@ -399,15 +392,7 @@ export const appRouter = createTRPCRouter({
         });
 
         if (!pageLoad.IsOK) throwBadRequest("無法載入請假資料");
-        const list = pageLoad.LeaveStdS.map(
-          (data: { ALCode: string }) => data.ALCode,
-        );
-        if (!list || !Array.isArray(list) || list.length === 0) {
-          throwBadRequest("沒有找到符合條件的請假記錄");
-        }
-        if (!list.includes(opts.input.typeOfLeave)) {
-          throwBadRequest("你選的假別不存在");
-        }
+        if (createResponse === null) throwBadRequest("你選的假別不存在");
         if (createResponse.IsOK !== true) {
           throwUnauthorized(createResponse.Message || expiredSessionMessage);
         }
@@ -531,11 +516,10 @@ export const appRouter = createTRPCRouter({
         if (!(month > 0 && month < 13)) {
           throwBadRequest("阿一年只有 12 個月內 怎麼會多或少???");
         }
-        const calcROCYear = year - 1911;
-        if (month > 1 && month < 8) {
-          return { rocYear: calcROCYear - 1, semistry: 2 };
-        }
-        return { rocYear: calcROCYear, semistry: 1 };
+        const { year: rocYear, sem } = getSemesterFromDate(
+          new Date(year, month - 1, 1),
+        );
+        return { rocYear, semistry: sem };
       }),
   }),
   certificate: createTRPCRouter({
@@ -672,21 +656,13 @@ export const appRouter = createTRPCRouter({
           .optional(),
       )
       .query(async ({ input }) => {
-        const year = new Date().getFullYear();
-        const month = new Date().getMonth();
-        const rocYear = year - 1911;
-        let semisterYear: number = rocYear;
-        let semister: boolean = false; // false => 第一學期 | true => 第二學期
-        if (month > 2 && month < 7) {
-          semisterYear = rocYear - 1;
-          semister = true;
-        }
+        const current = getSemesterFromDate();
         const apiUrl = requireApiUrl();
         const { browserCookies } = await requireBrowserCookies(apiUrl);
         const data = await GetBill(
           browserCookies,
-          String(input?.year ?? semisterYear),
-          input ? String(input.semester) : !semister ? "1" : "2",
+          String(input?.year ?? current.year),
+          String(input?.semester ?? current.sem),
         );
         return data;
       }),
@@ -700,21 +676,13 @@ export const appRouter = createTRPCRouter({
           .optional(),
       )
       .query(async ({ input }) => {
-        const year = new Date().getFullYear();
-        const month = new Date().getMonth();
-        const rocYear = year - 1911;
-        let semisterYear: number = rocYear;
-        let semister: boolean = false; // false => 第一學期 | true => 第二學期
-        if (month > 2 && month < 7) {
-          semisterYear = rocYear - 1;
-          semister = true;
-        }
+        const current = getSemesterFromDate();
         const apiUrl = requireApiUrl();
         const { browserCookies } = await requireBrowserCookies(apiUrl);
         const data = await GetBillBalance(
           browserCookies,
-          String(input?.year ?? semisterYear),
-          input ? String(input.semester) : !semister ? "1" : "2",
+          String(input?.year ?? current.year),
+          String(input?.semester ?? current.sem),
         );
         return data;
       }),

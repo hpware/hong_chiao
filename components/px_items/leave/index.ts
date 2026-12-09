@@ -5,6 +5,8 @@ import {
 import { endpoint } from "@/components/univeralComponents";
 
 type LeaveBody = {
+  /** Existing leave id when editing; omitted when creating a new leave. */
+  id?: string;
   year: string;
   sem: string;
   startDate: string;
@@ -82,7 +84,7 @@ export async function CreateLeave(
   const buildURLParamsLoadCheckLeaveCode = new URLSearchParams();
   buildURLParamsLoadCheckLeaveCode.append("SemiYear", semiYear);
   buildURLParamsLoadCheckLeaveCode.append("Semistry", semistry);
-  buildURLParamsLoadCheckLeaveCode.append("ObjId", "0");
+  buildURLParamsLoadCheckLeaveCode.append("ObjId", body.id || "0");
   const resPageLoadCheckLeaveCode = await client.post(
     endpoint(apiUrl, "/YSD21/YSD21/YSD21Detail_PageLoad"),
     {
@@ -97,8 +99,24 @@ export async function CreateLeave(
     await resPageLoadCheckLeaveCode.text(),
   );
 
+  // Validate the leave type against the upstream list *before* saving, so an
+  // invalid request is rejected instead of being written and then reported.
+  const allowedLeaveCodes: string[] = Array.isArray(
+    apiResponseLoadCheckLeaveCode?.LeaveStdS,
+  )
+    ? apiResponseLoadCheckLeaveCode.LeaveStdS.map(
+        (data: { ALCode: string }) => data.ALCode,
+      )
+    : [];
+  if (
+    !apiResponseLoadCheckLeaveCode?.IsOK ||
+    !allowedLeaveCodes.includes(body.typeOfLeave)
+  ) {
+    return { pageLoad: apiResponseLoadCheckLeaveCode, createResponse: null };
+  }
+
   const buildURLParams = new URLSearchParams();
-  buildURLParams.append("model[LeaveId]", "");
+  buildURLParams.append("model[LeaveId]", body.id ?? "");
   buildURLParams.append("model[SemiYear]", semiYear);
   buildURLParams.append("model[Semistry]", semistry);
   buildURLParams.append("model[DateStart]", body.startDate);

@@ -66,16 +66,23 @@ export const GET = async (
     const fileName =
       request.nextUrl.searchParams.get("fileName")?.trim() ||
       parsedParams.data.id;
+    const contentType =
+      upstream.headers.get("content-type") ?? "application/octet-stream";
+    // These are user-uploaded files served from our origin: only render types
+    // that can't run script inline; force anything else (e.g. HTML) to download.
+    const disposition = /^(application\/pdf|image\/(png|jpe?g|gif|webp))\b/i.test(
+      contentType,
+    )
+      ? "inline"
+      : "attachment";
     const headers = new Headers();
-    headers.set(
-      "Content-Type",
-      upstream.headers.get("content-type") ?? "application/octet-stream",
-    );
+    headers.set("Content-Type", contentType);
     headers.set(
       "Content-Disposition",
-      `inline; filename="document"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      `${disposition}; filename="document"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
     );
     headers.set("Cache-Control", "private, no-store");
+    headers.set("X-Content-Type-Options", "nosniff");
 
     const contentLength = upstream.headers.get("content-length");
     if (contentLength) headers.set("Content-Length", contentLength);

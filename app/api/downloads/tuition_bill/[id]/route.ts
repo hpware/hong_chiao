@@ -1,5 +1,8 @@
 import GetBillDownload from "@/components/px_items/bill/download";
-import { getBrowserCookies } from "@/components/univeralComponents";
+import {
+  getBrowserCookies,
+  MissingSessionError,
+} from "@/components/univeralComponents";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { checkRateLimit, rateLimitIdentifier } from "@/lib/rate-limit";
@@ -73,6 +76,7 @@ export const GET = async (
       `inline; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
     );
     headers.set("Cache-Control", "private, no-store");
+    headers.set("X-Content-Type-Options", "nosniff");
 
     const contentLength = upstream.headers.get("content-length");
     if (contentLength) headers.set("Content-Length", contentLength);
@@ -83,6 +87,9 @@ export const GET = async (
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "下載檔案失敗。";
-    return Response.json({ error: message }, { status: 502 });
+    return Response.json(
+      { error: message },
+      { status: error instanceof MissingSessionError ? 401 : 502 },
+    );
   }
 };
